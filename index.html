@@ -138,6 +138,7 @@
   .badge-大型 { background: #fce4ec; color: #c62828; border: 1px solid #ef9a9a; }
   .badge-資源 { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
   .badge-特定処理 { background: #f3e5f5; color: #7b1fa2; border: 1px solid #ce93d8; }
+  .badge-プラ { background: #ede7f6; color: #4527a0; border: 1px solid #b39ddb; }
   .badge-default { background: #f5f5f5; color: #555; border: 1px solid #ccc; }
 
   .card-body {
@@ -314,7 +315,53 @@
   .cal-type-不燃 { background: #e3f2fd; color: #1565c0; }
   .cal-type-資源 { background: #e8f5e9; color: #2e7d32; }
   .cal-type-プラ { background: #f3e5f5; color: #7b1fa2; }
+  .cal-type-カン { background: #fffde7; color: #827717; }
+  .cal-type-ペット { background: #e0f7fa; color: #00838f; }
+  .cal-type-その他 { background: #efebe9; color: #4e342e; }
   .cal-type-default { background: #f5f5f5; color: #555; }
+
+  /* Calendar legend */
+  .cal-legend {
+    background: var(--card);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-top: 10px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    font-size: .8rem;
+  }
+  .cal-legend-title {
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+    font-size: .75rem;
+  }
+  .cal-legend-items {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+  }
+  .cal-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1.4;
+  }
+  .cal-legend-item .cal-type {
+    margin-top: 0;
+    flex-shrink: 0;
+    min-width: 38px;
+    text-align: center;
+  }
+  .cal-legend-item .legend-desc { color: #555; }
+  @media (max-width: 480px) {
+    .cal-legend-items { grid-template-columns: 1fr; }
+  }
+
+  /* Item card collection-day row */
+  .card-body .shushubi {
+    color: var(--green-dark);
+    font-weight: 600;
+  }
 
   /* Linked badges */
   a.badge, a.cal-type { text-decoration: none; cursor: pointer; }
@@ -372,30 +419,107 @@ let selectedBlock = null;
 let calMonth = new Date().getFullYear() * 12 + new Date().getMonth();
 
 const DASIKATA_BASE = 'https://www.city.fujisawa.kanagawa.jp/kankyo-j/kurashi/gomi/wakekata/dasikata/';
+// Map kubun (raw value in item.json) -> 出し方ページ URL
 const KUBUN_URLS = {
   '可燃': DASIKATA_BASE + 'kanengomi.html',
   '不燃': DASIKATA_BASE + 'funengomi.html',
   '大型': DASIKATA_BASE + 'h30bunrui.html',
+  '特別': DASIKATA_BASE + 'h30bunrui.html',
   '資源': DASIKATA_BASE + 'sonotashigen.html',
-  '特定処理': DASIKATA_BASE + 'tokutei.html',
+  'その他資源': DASIKATA_BASE + 'sonotashigen.html',
   '商品プラ': DASIKATA_BASE + 'shopura.html',
-  'ビン': DASIKATA_BASE + 'bin.html',
-  'カン': DASIKATA_BASE + 'kannabe.html',
-  'ペット': DASIKATA_BASE + 'petto.html',
+  '大型商品プラ': DASIKATA_BASE + 'ogatashopura.html',
   'プラ': DASIKATA_BASE + 'purayou.html',
+  '本・雑がみ': DASIKATA_BASE + 'honzatu.html',
+  '特定': DASIKATA_BASE + 'tokutei.html',
+  '剪定': DASIKATA_BASE + 'h30sentei.html',
+  'ペットボトル': DASIKATA_BASE + 'petto.html',
+};
+// Map bunrui (subcategory of 資源) -> 出し方ページ URL
+const BUNRUI_URLS = {
+  'ビン': DASIKATA_BASE + 'bin.html',
+  'カン・なべ類': DASIKATA_BASE + 'kannabe.html',
+  'かん・なべ類': DASIKATA_BASE + 'kannabe.html',
+  'ペットボトル': DASIKATA_BASE + 'petto.html',
+  '廃油': DASIKATA_BASE + 'haishoku.html',
   '本': DASIKATA_BASE + 'honzatu.html',
-  '新聞': DASIKATA_BASE + '1bshinhonzatu.html',
-  'その他': DASIKATA_BASE + 'sonotashigen.html',
-  '廃食用油': DASIKATA_BASE + 'haishoku.html',
-  '剪定枝': DASIKATA_BASE + 'h30sentei.html',
+  '新聞紙': DASIKATA_BASE + '1bshinhonzatu.html',
 };
 
-function kubunUrl(text) {
-  if (KUBUN_URLS[text]) return KUBUN_URLS[text];
-  for (const [key, url] of Object.entries(KUBUN_URLS)) {
-    if (text.includes(key)) return url;
-  }
+// Display name for kubun (item.json raw value -> 公式表記)
+const KUBUN_DISPLAY = {
+  '可燃': '可燃ごみ',
+  '不燃': '不燃ごみ',
+  '大型': '大型ごみ',
+  'プラ': 'プラスチック製容器包装',
+  '商品プラ': '商品プラスチック',
+  '大型商品プラ': '大型商品プラスチック',
+  '特定': '危険ごみ・テープ類',
+  '特別': '特別大型ごみ',
+  '剪定': '剪定枝',
+  '本・雑がみ': '本・雑がみ',
+  'その他資源': 'その他資源',
+  '資源': '資源ごみ',
+  'ペットボトル': 'ペットボトル',
+  '×': '収集できません',
+};
+
+// Calendar shorthand -> 説明文 と CSS クラス
+const CAL_TYPE_INFO = {
+  '可・ビ': { name: '可燃・ビン', cls: 'cal-type-可燃' },
+  '不・本': { name: '不燃・商品プラ・本', cls: 'cal-type-不燃' },
+  '不本新': { name: '不燃・商品プラ・本・新聞', cls: 'cal-type-不燃' },
+  'プラ':   { name: 'プラ・油・危険', cls: 'cal-type-プラ' },
+  'ペット': { name: 'ペットボトル', cls: 'cal-type-ペット' },
+  'カン':   { name: 'カン・なべ類', cls: 'cal-type-カン' },
+  'その他': { name: '段ボール・古布類', cls: 'cal-type-その他' },
+};
+
+// 収集曜日テーブル（藤沢市ごみ検索システム公式ロジック準拠、ブロック1〜10）
+const SHUSHU_KUBUN = {
+  '可燃':       ['毎週月曜日、木曜日','毎週月曜日、木曜日','毎週月曜日、木曜日','毎週月曜日、木曜日','毎週月曜日、木曜日','毎週火曜日、金曜日','毎週火曜日、金曜日','毎週火曜日、金曜日','毎週火曜日、金曜日','毎週火曜日、金曜日'],
+  '不燃':       ['隔週火曜日','隔週火曜日','隔週金曜日','隔週金曜日','隔週水曜日','隔週月曜日','隔週木曜日','隔週水曜日','隔週月曜日','隔週木曜日'],
+  'プラ':       ['毎週水曜日','毎週水曜日','毎週火曜日','毎週水曜日','毎週金曜日','毎週水曜日','毎週月曜日','毎週木曜日','毎週水曜日','毎週水曜日'],
+  '商品プラ':   ['隔週金曜日','隔週火曜日','隔週金曜日','隔週金曜日','隔週水曜日','隔週月曜日','隔週木曜日','隔週水曜日','隔週月曜日','隔週木曜日'],
+  '本・雑がみ': ['隔週金曜日','隔週火曜日','隔週金曜日','隔週金曜日','隔週水曜日','隔週月曜日','隔週木曜日','隔週水曜日','隔週月曜日','隔週木曜日'],
+  'その他資源': ['隔週金曜日','隔週火曜日','隔週金曜日','隔週金曜日','隔週水曜日','隔週月曜日','隔週木曜日','隔週水曜日','隔週月曜日','隔週木曜日'],
+  '特定':       ['毎週水曜日','毎週水曜日','毎週火曜日','毎週水曜日','毎週金曜日','毎週水曜日','毎週月曜日','毎週木曜日','毎週水曜日','毎週水曜日'],
+  'ペットボトル': ['隔週金曜日','隔週金曜日','隔週水曜日','隔週火曜日','隔週火曜日','隔週木曜日','隔週水曜日','隔週月曜日','隔週木曜日','隔週月曜日'],
+};
+// 資源（kubun=資源）の bunrui 別収集曜日
+const SHUSHU_BUNRUI = {
+  'ビン':         ['毎週月曜日、木曜日','毎週月曜日、木曜日','毎週月曜日、木曜日','毎週月曜日、木曜日','毎週月曜日、木曜日','毎週火曜日、金曜日','毎週火曜日、金曜日','毎週火曜日、金曜日','毎週火曜日、金曜日','毎週火曜日、金曜日'],
+  'カン・なべ類': ['隔週金曜日','隔週金曜日','隔週水曜日','隔週火曜日','隔週火曜日','隔週木曜日','隔週水曜日','隔週月曜日','隔週木曜日','隔週月曜日'],
+  'かん・なべ類': ['隔週金曜日','隔週金曜日','隔週水曜日','隔週火曜日','隔週火曜日','隔週木曜日','隔週水曜日','隔週月曜日','隔週木曜日','隔週月曜日'],
+  '廃油':         ['毎週水曜日','毎週水曜日','毎週火曜日','毎週水曜日','毎週金曜日','毎週水曜日','毎週月曜日','毎週木曜日','毎週水曜日','毎週水曜日'],
+  '廃食用油':     ['毎週水曜日','毎週水曜日','毎週火曜日','毎週水曜日','毎週金曜日','毎週水曜日','毎週月曜日','毎週木曜日','毎週水曜日','毎週水曜日'],
+  '本':           ['隔週火曜日','隔週火曜日','隔週金曜日','隔週金曜日','隔週水曜日','隔週月曜日','隔週木曜日','隔週水曜日','隔週月曜日','隔週木曜日'],
+  'ペットボトル': ['隔週金曜日','隔週金曜日','隔週水曜日','隔週火曜日','隔週火曜日','隔週木曜日','隔週水曜日','隔週月曜日','隔週木曜日','隔週月曜日'],
+};
+
+function kubunUrl(kubun, bunrui) {
+  if (bunrui && BUNRUI_URLS[bunrui]) return BUNRUI_URLS[bunrui];
+  if (KUBUN_URLS[kubun]) return KUBUN_URLS[kubun];
   return null;
+}
+
+function kubunDisplay(kubun, bunrui) {
+  const main = KUBUN_DISPLAY[kubun] || kubun;
+  if (bunrui && bunrui !== '*' && bunrui !== '') {
+    return `${main}（${bunrui}）`;
+  }
+  return main;
+}
+
+function getShushubi(kubun, bunrui, block) {
+  if (!block || block < 1 || block > 10) return '';
+  if (kubun === '資源' && bunrui && SHUSHU_BUNRUI[bunrui]) {
+    return SHUSHU_BUNRUI[bunrui][block - 1];
+  }
+  if (SHUSHU_KUBUN[kubun]) {
+    return SHUSHU_KUBUN[kubun][block - 1];
+  }
+  return '';
 }
 
 const $input = document.getElementById('searchInput');
@@ -408,19 +532,20 @@ const $refreshBtn = document.getElementById('refreshBtn');
 const $resultCount = document.getElementById('resultCount');
 
 
-function badgeClass(kubun) {
-  if (kubun.includes('可燃')) return 'badge-可燃';
-  if (kubun.includes('不燃')) return 'badge-不燃';
-  if (kubun.includes('大型')) return 'badge-大型';
-  if (kubun.includes('資源')) return 'badge-資源';
-  if (kubun.includes('特定')) return 'badge-特定処理';
+function badgeClass(kubun, bunrui) {
+  if (kubun === '可燃') return 'badge-可燃';
+  if (kubun === '不燃') return 'badge-不燃';
+  if (kubun === '大型' || kubun === '大型商品プラ' || kubun === '特別') return 'badge-大型';
+  if (kubun === 'プラ' || kubun === '商品プラ') return 'badge-プラ';
+  if (kubun === '特定') return 'badge-特定処理';
+  if (kubun === '資源' || kubun === 'その他資源' || kubun === '本・雑がみ' || kubun === 'ペットボトル' || kubun === '剪定') return 'badge-資源';
   return 'badge-default';
 }
 
-function linkedBadge(kubun) {
-  const url = kubunUrl(kubun);
-  const cls = `badge ${badgeClass(kubun)}`;
-  const text = escapeHtml(kubun);
+function linkedBadge(kubun, bunrui) {
+  const url = kubunUrl(kubun, bunrui);
+  const cls = `badge ${badgeClass(kubun, bunrui)}`;
+  const text = escapeHtml(kubunDisplay(kubun, bunrui));
   if (url) return `<a class="${cls}" href="${url}" target="_blank" rel="noopener">${text}</a>`;
   return `<span class="${cls}">${text}</span>`;
 }
@@ -462,10 +587,16 @@ function render() {
 
   const hq = query;
   $results.innerHTML = filtered.map(it => {
+    const shushubi = getShushubi(it.kubun, it.bunrui, selectedBlock);
     let details = '';
     if (it.bikou) details += `<p><span class="label">備考：</span>${highlightText(it.bikou, '')}</p>`;
     if (it.dasikata) details += `<p><span class="label">出し方：</span>${highlightText(it.dasikata, '')}</p>`;
-    if (it.houhou) details += `<p><span class="label">収集方法：</span>${it.houhou}</p>`;
+    if (it.houhou) {
+      const houhouText = shushubi
+        ? `${escapeHtml(it.houhou)}　<span class="shushubi">（${escapeHtml(shushubi)}）</span>`
+        : escapeHtml(it.houhou);
+      details += `<p><span class="label">収集方法：</span>${houhouText}</p>`;
+    }
     if (it.memo) details += `<p><span class="label">メモ：</span>${escapeHtml(it.memo)}</p>`;
     return `<div class="card">
       <div class="card-header" onclick="this.parentElement.classList.toggle('open')">
@@ -473,7 +604,7 @@ function render() {
           <span class="arrow">&#9654;</span>
           <span class="card-title">${highlightText(it.item, hq)}</span>
         </div>
-        ${linkedBadge(it.kubun)}
+        ${linkedBadge(it.kubun, it.bunrui)}
       </div>
       <div class="card-body">${details}</div>
     </div>`;
@@ -558,6 +689,7 @@ function selectArea(name, block) {
   $selectedInfo.textContent = `${name}（ブロック${block}）`;
   localStorage.setItem(LS_AREA_KEY, JSON.stringify({ name, block }));
   renderCalendar();
+  render();
 }
 
 function renderCalendar() {
@@ -598,6 +730,7 @@ function renderCalendar() {
   html += '</tr></thead><tbody>';
 
   let dayNum = 1;
+  const usedTypes = new Set();
   for (let row = 0; row < 6; row++) {
     if (dayNum > lastDate) break;
     html += '<tr>';
@@ -624,6 +757,7 @@ function renderCalendar() {
       if (entry) {
         const type = entry[blockKey];
         if (type) {
+          usedTypes.add(type);
           content += `<br>${calTypeBadge(type)}`;
         }
         if (isHoliday) {
@@ -636,6 +770,19 @@ function renderCalendar() {
     html += '</tr>';
   }
   html += '</tbody></table>';
+
+  // Build legend for types that actually appear this month
+  const legendOrder = ['可・ビ','カン','ペット','プラ','不・本','不本新','その他'];
+  const legendItems = legendOrder.filter(t => usedTypes.has(t));
+  if (legendItems.length > 0) {
+    html += '<div class="cal-legend"><div class="cal-legend-title">凡例（クリックで詳細）</div><div class="cal-legend-items">';
+    legendItems.forEach(t => {
+      const info = CAL_TYPE_INFO[t] || { name: t, cls: 'cal-type-default' };
+      html += `<div class="cal-legend-item">${calTypeBadge(t)}<span class="legend-desc">${escapeHtml(info.name)}</span></div>`;
+    });
+    html += '</div></div>';
+  }
+
   $calWrap.innerHTML = html;
 
   document.getElementById('calPrev').addEventListener('click', () => { calMonth--; renderCalendar(); });
@@ -643,34 +790,29 @@ function renderCalendar() {
 }
 
 function calTypeBadge(type) {
-  let cls = 'cal-type-default';
-  if (type.includes('可')) cls = 'cal-type-可燃';
-  else if (type.includes('不')) cls = 'cal-type-不燃';
-  else if (type.includes('ビ') || type.includes('カン') || type.includes('ペット') || type.includes('本') || type.includes('その他')) cls = 'cal-type-資源';
-  else if (type.includes('プラ')) cls = 'cal-type-プラ';
+  const info = CAL_TYPE_INFO[type];
+  const cls = info ? info.cls : 'cal-type-default';
+  const tooltip = info ? info.name : type;
   const text = escapeHtml(type);
-  // Calendar types can have multiple items like "可・ビ" — link to best match
   const url = calTypeUrl(type);
-  if (url) return `<a class="cal-type ${cls}" href="${url}" target="_blank" rel="noopener">${text}</a>`;
-  return `<span class="cal-type ${cls}">${text}</span>`;
+  const titleAttr = ` title="${escapeHtml(tooltip)}"`;
+  if (url) return `<a class="cal-type ${cls}"${titleAttr} href="${url}" target="_blank" rel="noopener">${text}</a>`;
+  return `<span class="cal-type ${cls}"${titleAttr}>${text}</span>`;
 }
 
+// Map calendar shorthand to its primary 出し方 page
+const CAL_TYPE_URL = {
+  '可・ビ': KUBUN_URLS['可燃'],
+  '不・本': KUBUN_URLS['不燃'],
+  '不本新': DASIKATA_BASE + '1bshinhonzatu.html',
+  'プラ':   KUBUN_URLS['プラ'],
+  'ペット': BUNRUI_URLS['ペットボトル'],
+  'カン':   BUNRUI_URLS['カン・なべ類'],
+  'その他': KUBUN_URLS['その他資源'],
+};
+
 function calTypeUrl(type) {
-  // Map calendar shorthand codes to URLs
-  const parts = type.split(/[・\/]/);
-  // Return URL for the first recognizable part
-  const map = {
-    '可': '可燃', '不': '不燃', 'ビ': 'ビン', 'カン': 'カン',
-    'ペット': 'ペット', 'プラ': 'プラ', '本': '本', '新': '新聞',
-    'その他': 'その他', '廃食': '廃食用油',
-  };
-  for (const p of parts) {
-    const trimmed = p.trim();
-    for (const [key, kubun] of Object.entries(map)) {
-      if (trimmed.includes(key) && KUBUN_URLS[kubun]) return KUBUN_URLS[kubun];
-    }
-  }
-  return kubunUrl(type);
+  return CAL_TYPE_URL[type] || null;
 }
 
 // Data loading

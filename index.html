@@ -363,6 +363,29 @@
     font-weight: 600;
   }
 
+  /* Calendar no-data notice */
+  .cal-no-data {
+    background: #fff8e1;
+    border: 1px solid #ffe082;
+    color: #6d4c00;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-top: 10px;
+    font-size: .85rem;
+    text-align: center;
+  }
+  .cal-no-data button {
+    margin-left: 8px;
+    background: var(--green);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-size: .8rem;
+  }
+  .cal-no-data button:hover { background: var(--green-dark); }
+
   /* Linked badges */
   a.badge, a.cal-type { text-decoration: none; cursor: pointer; }
   a.badge:hover, a.cal-type:hover { opacity: .75; }
@@ -729,6 +752,10 @@ function renderCalendar() {
   });
   html += '</tr></thead><tbody>';
 
+  // Check if the target month is within the calendar data range
+  const targetMonthPrefix = `${year}/${String(month+1).padStart(2,'0')}`;
+  const hasMonthData = calenData.some(c => c.hiduke.startsWith(targetMonthPrefix));
+
   let dayNum = 1;
   const usedTypes = new Set();
   for (let row = 0; row < 6; row++) {
@@ -783,10 +810,16 @@ function renderCalendar() {
     html += '</div></div>';
   }
 
+  if (!hasMonthData) {
+    html += `<div class="cal-no-data">この月の収集データはまだ取得できていません。<button id="calRefresh">最新データを取得</button></div>`;
+  }
+
   $calWrap.innerHTML = html;
 
   document.getElementById('calPrev').addEventListener('click', () => { calMonth--; renderCalendar(); });
   document.getElementById('calNext').addEventListener('click', () => { calMonth++; renderCalendar(); });
+  const refreshBtn = document.getElementById('calRefresh');
+  if (refreshBtn) refreshBtn.addEventListener('click', () => fetchData(true));
 }
 
 function calTypeBadge(type) {
@@ -831,10 +864,39 @@ async function fetchOrCache(lsKey, url, force) {
   return data;
 }
 
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+// Auto-refresh threshold: if cached calendar's last date is within this many days, refetch
+const CALEN_REFRESH_DAYS = 30;
+
+function cacheNeedsRefresh() {
+  try {
+    const cached = localStorage.getItem(LS_CALEN_KEY);
+    if (!cached) return false;
+    const arr = JSON.parse(cached);
+    if (!Array.isArray(arr) || arr.length === 0) return true;
+    const lastStr = arr[arr.length - 1].hiduke;
+    if (!lastStr) return true;
+    const last = new Date(lastStr.replace(/\//g, '-'));
+    const daysLeft = (last - new Date()) / (1000 * 60 * 60 * 24);
+    return daysLeft < CALEN_REFRESH_DAYS;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function fetchData(force = false) {
   $status.textContent = 'データを取得中...';
   $status.className = 'status';
   $refreshBtn.disabled = true;
+
+  // Auto-refresh only when cached calendar data is running out
+  if (!force && cacheNeedsRefresh()) {
+    force = true;
+  }
 
   if (force) {
     localStorage.removeItem(LS_KEY);
@@ -849,9 +911,8 @@ async function fetchData(force = false) {
       fetchOrCache(LS_JICHIKAI_KEY, 'jichikai.json', force),
       fetchOrCache(LS_CALEN_KEY, 'calen.json', force),
     ]);
-    const now = new Date().toLocaleDateString('ja-JP');
     if (force || !localStorage.getItem(LS_DATE_KEY)) {
-      localStorage.setItem(LS_DATE_KEY, now);
+      localStorage.setItem(LS_DATE_KEY, todayIso());
     }
     showDataInfo(localStorage.getItem(LS_DATE_KEY));
     $status.textContent = 'キーワードを入力して検索してください';
